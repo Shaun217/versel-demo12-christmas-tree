@@ -3,6 +3,15 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
+// ==========================================
+// 🛠️ 配置区域
+// ==========================================
+const IMAGE_FILES = [
+    '1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg'
+    // 放入你的 assets 图片文件名
+];
+// ==========================================
+
 const state = {
     progress: 0,
     targetProgress: 0, 
@@ -10,27 +19,27 @@ const state = {
     handY: 0
 };
 
-// --- 1. 场景 ---
+// --- 1. 场景初始化 ---
 const container = document.getElementById('canvas-container');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020202);
 scene.fog = new THREE.FogExp2(0x020202, 0.02);
 
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(0, 2, 25);
+camera.position.set(0, 2, 28); // 相机稍微拉远一点点，因为照片变大了
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0; // 稍微调低曝光
+renderer.toneMappingExposure = 1.1; 
 container.appendChild(renderer.domElement);
 
-// --- 2. 灯光 ---
-const ambientLight = new THREE.AmbientLight(0xffffff, 0.4); // 提高环境光，让照片更清晰
+// --- 2. 灯光 (增强亮度) ---
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.7); // 调高环境光，减少死黑
 scene.add(ambientLight);
 
-const spotLight = new THREE.SpotLight(0xD4AF37, 500);
+const spotLight = new THREE.SpotLight(0xD4AF37, 800);
 spotLight.position.set(15, 25, 15);
 spotLight.angle = 0.6;
 spotLight.penumbra = 1;
@@ -38,8 +47,12 @@ spotLight.decay = 2;
 spotLight.distance = 100;
 scene.add(spotLight);
 
-// --- 3. 粒子系统 ---
-const PARTICLE_COUNT = 15000;
+const pointLight = new THREE.PointLight(0x004225, 150, 20);
+pointLight.position.set(0, -5, 5);
+scene.add(pointLight);
+
+// --- 3. 针叶粒子系统 ---
+const PARTICLE_COUNT = 18000;
 const foliageGeo = new THREE.BufferGeometry();
 const chaosPositions = [];
 const targetPositions = [];
@@ -48,10 +61,10 @@ const speeds = [];
 
 function getConePoint(yMin, yMax, bottomRadius) {
     const y = Math.random() * (yMax - yMin) + yMin;
-    const progress = (y - yMin) / (yMax - yMin);
+    const progress = (y - yMin) / (yMax - yMin); 
     const radius = (1 - progress) * bottomRadius;
     const angle = Math.random() * Math.PI * 2;
-    const r = radius * Math.sqrt(Math.random());
+    const r = radius * Math.sqrt(Math.random()); 
     return new THREE.Vector3(r * Math.cos(angle), y, r * Math.sin(angle));
 }
 
@@ -87,7 +100,7 @@ const foliageMat = new THREE.ShaderMaterial({
     uniforms: {
         uTime: { value: 0 },
         uProgress: { value: 0 },
-        uColorHigh: { value: new THREE.Color(0xD4AF37) },
+        uColorHigh: { value: new THREE.Color(0xD4AF37) }, 
         uColorLow: { value: new THREE.Color(0x004225) }
     },
     vertexShader: `
@@ -100,6 +113,7 @@ const foliageMat = new THREE.ShaderMaterial({
         varying vec3 vColor;
         uniform vec3 uColorHigh;
         uniform vec3 uColorLow;
+
         void main() {
             float noise = sin(uTime * speed + chaosPos.y) * 0.5;
             vec3 pos = mix(chaosPos, targetPos, uProgress);
@@ -125,6 +139,7 @@ const foliageMat = new THREE.ShaderMaterial({
     depthWrite: false,
     blending: THREE.AdditiveBlending
 });
+
 scene.add(new THREE.Points(foliageGeo, foliageMat));
 
 // --- 4. 装饰物 ---
@@ -160,25 +175,29 @@ createOrnaments(80, new THREE.SphereGeometry(0.4, 16, 16), new THREE.MeshStandar
     color: 0xffffff, roughness: 0.1, metalness: 0.1, emissive: 0x222222 
 }), 0.6);
 
-// --- 5. 照片系统 (重点修复) ---
+// --- 5. 照片系统 (高清、高亮、大尺寸) ---
 const PHOTO_COUNT = 12;
 const photoGroup = new THREE.Group();
 const photoItems = []; 
 
+// 辅助：生成高清拍立得纹理 (分辨率翻倍：1024x1280)
 function createPolaroidTexture(image) {
     const cvs = document.createElement('canvas');
-    cvs.width = 512; cvs.height = 640;
+    // 分辨率翻倍，保证大尺寸下依然清晰
+    cvs.width = 1024; cvs.height = 1280; 
     const ctx = cvs.getContext('2d');
     
-    // 修复：使用米灰色背景，而不是纯白，防止过曝
-    ctx.fillStyle = '#e0e0e0'; 
-    ctx.fillRect(0,0,512,640);
+    // 米白色背景，带一点点纹理感
+    ctx.fillStyle = '#fdfdfd'; 
+    ctx.fillRect(0,0,1024,1280);
     
-    // 绘制图片
+    // 绘制图片 (Cover 模式居中裁剪)
     const aspect = image.width / image.height;
     let sx = 0, sy = 0, sw = image.width, sh = image.height;
-    const targetAspect = 448 / 448;
-    
+    // 目标绘制区 (留出边框: 64px padding)
+    const tx = 64, ty = 64, tw = 896, th = 896; 
+    const targetAspect = tw / th;
+
     if (aspect > targetAspect) {
         sw = image.height * targetAspect;
         sx = (image.width - sw) / 2;
@@ -187,47 +206,55 @@ function createPolaroidTexture(image) {
         sy = (image.height - sh) / 2;
     }
 
-    ctx.drawImage(image, sx, sy, sw, sh, 32, 32, 448, 448);
+    ctx.drawImage(image, sx, sy, sw, sh, tx, ty, tw, th);
     
-    ctx.fillStyle = '#222';
-    ctx.font = '30px serif';
+    // 底部文字
+    ctx.fillStyle = '#1a1a1a';
+    ctx.font = 'bold 50px serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Memory', 256, 580);
+    ctx.fillText('Grand Memory', 512, 1160); // 文字位置下移
 
     const tex = new THREE.CanvasTexture(cvs);
     tex.colorSpace = THREE.SRGBColorSpace;
+    // 开启各向异性过滤，侧面看也很清晰
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
     return tex;
 }
 
-// 默认占位图
+// 默认占位图 (高清版)
 function createPlaceholderTexture(index) {
     const cvs = document.createElement('canvas');
-    cvs.width = 256; cvs.height = 320;
+    cvs.width = 512; cvs.height = 640;
     const ctx = cvs.getContext('2d');
-    ctx.fillStyle = '#cccccc'; // 灰色底
-    ctx.fillRect(0,0,256,320);
-    ctx.fillStyle = '#444';
-    ctx.font = '20px serif';
+    ctx.fillStyle = '#eaeaea';
+    ctx.fillRect(0,0,512,640);
+    ctx.fillStyle = '#666';
+    ctx.font = '30px serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`Upload Photo ${index+1}`, 128, 160);
+    ctx.fillText(`Loading Photo ${index+1}...`, 256, 320);
     const tex = new THREE.CanvasTexture(cvs);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
 }
 
-const photoGeo = new THREE.PlaneGeometry(1.5, 1.8);
+// ⚠️ 尺寸翻倍：从 1.5x1.8 改为 3.0x3.6
+const photoGeo = new THREE.PlaneGeometry(3.0, 3.6);
+
 for (let i = 0; i < PHOTO_COUNT; i++) {
-    // 修复：使用 Standard 材质，并增加粗糙度，减少镜面反光
+    // ⚠️ 材质升级：增加自发光 (Emissive)，防止变暗
     const mat = new THREE.MeshStandardMaterial({ 
         map: createPlaceholderTexture(i),
         side: THREE.DoubleSide,
-        roughness: 0.8, // 像纸一样粗糙
-        metalness: 0.0
+        roughness: 0.6, // 稍微光滑一点点，提升质感
+        metalness: 0.1,
+        emissive: 0x222222, // 关键：自发光，保证在暗处也能看清
+        emissiveIntensity: 0.5 
     });
     const mesh = new THREE.Mesh(photoGeo, mat);
     
     const chaos = getSpherePoint(25);
-    const target = getConePoint(-7, 8, 9.5); 
+    // 调整目标位置：因为照片大了，稍微往外扩一点 (半径 9.5 -> 10.5)
+    const target = getConePoint(-7, 8, 10.5); 
 
     photoItems.push({
         mesh: mesh, chaosPos: chaos, targetPos: target,
@@ -237,49 +264,53 @@ for (let i = 0; i < PHOTO_COUNT; i++) {
 }
 scene.add(photoGroup);
 
-// 上传处理
-const fileInput = document.getElementById('photo-upload');
-fileInput.addEventListener('change', (e) => {
-    const files = Array.from(e.target.files);
-    if (files.length === 0) return;
-    
-    // 循环填充
+// 自动加载图片逻辑
+function loadLocalPhotos() {
+    if (IMAGE_FILES.length === 0) return;
+    const loader = new THREE.ImageLoader();
+    const statusDiv = document.getElementById('loading-status');
+
     for (let i = 0; i < PHOTO_COUNT; i++) {
-        const file = files[i % files.length];
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            const img = new Image();
-            img.src = event.target.result;
-            img.onload = () => {
-                const tex = createPolaroidTexture(img);
+        const fileName = IMAGE_FILES[i % IMAGE_FILES.length];
+        const url = `./assets/${fileName}`;
+
+        loader.load(
+            url,
+            (image) => {
+                const tex = createPolaroidTexture(image);
                 if (photoItems[i]) {
                     photoItems[i].mesh.material.map.dispose();
                     photoItems[i].mesh.material.map = tex;
+                    // 加载成功后，稍微提高一点自发光亮度，让照片更亮眼
+                    photoItems[i].mesh.material.emissive = new THREE.Color(0x333333);
                     photoItems[i].mesh.material.needsUpdate = true;
-                    // 上传后，稍微把材质调亮一点点，但不要过曝
-                    photoItems[i].mesh.material.emissive = new THREE.Color(0x111111);
                 }
-            };
-        };
-        reader.readAsDataURL(file);
+            },
+            undefined,
+            (err) => {
+                console.warn(`Failed to load ${fileName}`);
+            }
+        );
     }
-    document.getElementById('upload-hint').innerText = "Photos Loaded!";
-});
+    if (statusDiv) {
+        statusDiv.innerText = "MEMORIES LOADED";
+        setTimeout(() => { statusDiv.style.opacity = 0; }, 3000);
+    }
+}
 
-// --- 6. 后期处理 (修复过曝) ---
+// --- 6. 后期处理 ---
 const renderScene = new RenderPass(scene, camera);
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
 
-// 修复：提高阈值，只让极亮的灯光发光，不让白纸发光
 bloomPass.threshold = 0.85; 
-bloomPass.strength = 0.8;   // 降低强度
+bloomPass.strength = 0.7;   
 bloomPass.radius = 0.5;
 
 const composer = new EffectComposer(renderer);
 composer.addPass(renderScene);
 composer.addPass(bloomPass);
 
-// --- 7. AI ---
+// --- 7. AI 逻辑 ---
 const video = document.getElementById('video');
 const statusText = document.getElementById('status-text');
 
@@ -377,5 +408,6 @@ window.addEventListener('resize', () => {
     composer.setSize(window.innerWidth, window.innerHeight);
 });
 
+loadLocalPhotos();
 initAI();
 animate();
