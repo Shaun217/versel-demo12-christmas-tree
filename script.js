@@ -43,18 +43,18 @@ const pointLight = new THREE.PointLight(0xffaa00, 300, 50);
 pointLight.position.set(0, -10, 10);
 scene.add(pointLight);
 
-// --- 3. 3D 粒子系统 (修改：球体 + 变大) ---
+// --- 3. 3D 粒子系统 (修改：球体 + 材质调整) ---
 const PARTICLE_COUNT = 4000; 
-// 修改：从四面体改为球体，尺寸从 0.12 加大到 0.25，段数 8x8 保证性能
 const particleGeo = new THREE.SphereGeometry(0.25, 8, 8); 
 
+// 【修改点 1：调整材质，降低过高的亮度和反光，让轮廓更清晰】
 const particleMat = new THREE.MeshPhongMaterial({
     color: 0xffd700,      // 黄金
     emissive: 0xffaa00,   // 橙金自发光
-    emissiveIntensity: 0.8,
-    specular: 0xffffff,
-    shininess: 100,
-    flatShading: false    // 球体用平滑着色更好看
+    emissiveIntensity: 0.15, // 【修改】从 0.8 降到 0.15，防止太亮看不清阴影
+    specular: 0x666666,   // 【修改】从 ffffff 降到灰色，降低高光刺眼程度
+    shininess: 30,        // 【修改】从 100 降到 30，光泽更柔和
+    flatShading: false    // 球体用平滑着色
 });
 
 const particles = new THREE.InstancedMesh(particleGeo, particleMat, PARTICLE_COUNT);
@@ -389,10 +389,12 @@ function animate() {
 
         if (state.viewMode === 'gallery') {
             if (i === activeIndex) {
-                // 激活：飞到屏幕中央，放大
+                // 激活：飞到屏幕中央
                 targetPos = new THREE.Vector3(0, 2, 28);
                 targetQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0));
-                targetScale = 3.0; // 放大展示
+                
+                // 【修改点 2：大幅减小展示时的缩放尺寸】
+                targetScale = 1.5; // 从 3.0 改为 1.5
             } else {
                 // 未激活：保持在树上 (Tree Mode 逻辑)
                 targetPos = item.targetPos;
@@ -422,7 +424,6 @@ function animate() {
     // 相机移动
     const camX = state.handX * 10;
     const camY = 4 + state.handY * 5;
-    // 画廊模式时，相机稍微拉远一点，或者保持不动都可以，这里保持 35
     const camZ = 35;
     
     camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 0.05);
