@@ -8,13 +8,11 @@ const state = {
     targetProgress: 0, 
     handX: 0,
     handY: 0,
-    viewMode: 'tree',
-    photoIndex: -1,
-    isPinching: false,
-    lastPinchTime: 0
+    viewMode: 'tree',  // 'tree' 或 'gallery'
+    galleryStartTime: 0
 };
 
-// --- 1. 场景 ---
+// --- 1. 场景初始化 ---
 const container = document.getElementById('canvas-container');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020202);
@@ -27,37 +25,36 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "h
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.2; // 提高曝光，让整体更亮
+renderer.toneMappingExposure = 1.2;
 container.appendChild(renderer.domElement);
 
-// --- 2. 灯光 (大幅增强) ---
-const ambientLight = new THREE.AmbientLight(0xffffff, 1.2); // 环境光调亮，防止死角变黑
+// --- 2. 灯光 ---
+const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
 scene.add(ambientLight);
 
-const spotLight = new THREE.SpotLight(0xffd700, 1500); // 纯金光色，强度加倍
+const spotLight = new THREE.SpotLight(0xffd700, 1500);
 spotLight.position.set(20, 40, 20);
 spotLight.angle = 0.6;
 spotLight.penumbra = 0.5;
 spotLight.castShadow = true;
 scene.add(spotLight);
 
-// 底部补光，照亮树底
 const pointLight = new THREE.PointLight(0xffaa00, 300, 50);
 pointLight.position.set(0, -10, 10);
 scene.add(pointLight);
 
-// --- 3. 3D 粒子系统 (材质修复) ---
+// --- 3. 3D 粒子系统 (修改：球体 + 变大) ---
 const PARTICLE_COUNT = 4000; 
-const particleGeo = new THREE.TetrahedronGeometry(0.12, 0); // 稍微调小一点，更精致
+// 修改：从四面体改为球体，尺寸从 0.12 加大到 0.25，段数 8x8 保证性能
+const particleGeo = new THREE.SphereGeometry(0.25, 8, 8); 
 
-// 核心修改：使用 Phong 材质 + 高强度自发光
 const particleMat = new THREE.MeshPhongMaterial({
-    color: 0xffd700,      // 基础色：黄金
-    emissive: 0xffaa00,   // 自发光：橙金 (关键！让它在暗处也发光)
-    emissiveIntensity: 0.8, // 发光强度
-    specular: 0xffffff,   // 高光：白光
-    shininess: 100,       // 高光泽度
-    flatShading: true     // 平面着色，让晶体棱角分明，闪烁感更强
+    color: 0xffd700,      // 黄金
+    emissive: 0xffaa00,   // 橙金自发光
+    emissiveIntensity: 0.8,
+    specular: 0xffffff,
+    shininess: 100,
+    flatShading: false    // 球体用平滑着色更好看
 });
 
 const particles = new THREE.InstancedMesh(particleGeo, particleMat, PARTICLE_COUNT);
@@ -120,11 +117,9 @@ function createOrnaments(count, geometry, material, scaleBase) {
     ornamentMeshes.push({ mesh, data: instanceData });
 }
 
-// 礼物盒：红色高光
 createOrnaments(40, new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshPhongMaterial({ 
     color: 0xff0000, emissive: 0x330000, specular: 0xffffff, shininess: 50 
 }), 0.8);
-// 彩球：银白高光
 createOrnaments(50, new THREE.SphereGeometry(0.5, 16, 16), new THREE.MeshPhongMaterial({ 
     color: 0xffffff, emissive: 0x444444, specular: 0xffffff, shininess: 100 
 }), 0.6);
@@ -132,11 +127,8 @@ createOrnaments(50, new THREE.SphereGeometry(0.5, 16, 16), new THREE.MeshPhongMa
 // --- 5. 树顶红星 ---
 const starGeo = new THREE.OctahedronGeometry(1.2, 0); 
 const starMat = new THREE.MeshStandardMaterial({
-    color: 0xff0000,
-    emissive: 0xff0000,
-    emissiveIntensity: 2, // 保持高亮
-    roughness: 0.1,
-    metalness: 0.8
+    color: 0xff0000, emissive: 0xff0000, emissiveIntensity: 2,
+    roughness: 0.1, metalness: 0.8
 });
 const starMesh = new THREE.Mesh(starGeo, starMat);
 const starTargetPos = new THREE.Vector3(0, 12.5, 0);
@@ -192,7 +184,7 @@ for (let i = 0; i < PHOTO_COUNT; i++) {
         side: THREE.DoubleSide,
         roughness: 0.8,
         metalness: 0.0,
-        emissive: 0x222222, // 确保照片在暗处也可见
+        emissive: 0x222222,
     });
     const mesh = new THREE.Mesh(photoGeo, mat);
     
@@ -214,20 +206,12 @@ for (let i = 0; i < PHOTO_COUNT; i++) {
     const randomRot = new THREE.Euler(Math.random(), Math.random(), Math.random());
     const startQuaternion = new THREE.Quaternion().setFromEuler(randomRot);
 
-    // 画廊模式排队位置
-    const spacing = 2.5;
-    const rowX = (i - PHOTO_COUNT/2) * spacing + 1.25;
-    const galleryBasePos = new THREE.Vector3(rowX, -6, 20);
-    const galleryRot = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0));
-
     photoItems.push({
         mesh: mesh, 
         chaosPos: chaos, 
         targetPos: target,
-        galleryBasePos: galleryBasePos,
         startQuaternion: startQuaternion, 
-        targetQuaternion: targetQuaternion,
-        galleryQuaternion: galleryRot
+        targetQuaternion: targetQuaternion
     });
     photoGroup.add(mesh);
 }
@@ -250,7 +234,7 @@ fileInput.addEventListener('change', (e) => {
                 if (photoItems[i]) {
                     const oldMap = photoItems[i].mesh.material.map;
                     photoItems[i].mesh.material.map = tex;
-                    photoItems[i].mesh.material.emissive = new THREE.Color(0x444444); // 上传后更亮
+                    photoItems[i].mesh.material.emissive = new THREE.Color(0x444444);
                     photoItems[i].mesh.material.needsUpdate = true;
                     if (oldMap) oldMap.dispose();
                 }
@@ -290,8 +274,8 @@ async function initAI() {
             detect(model);
         };
     } catch (e) {
-        statusText.innerText = "AI FAILED (Check Permissions)";
-        setInterval(() => { state.targetProgress = state.targetProgress === 0 ? 1 : 0; }, 4000);
+        statusText.innerText = "AI FAILED (Permission/Network)";
+        // 失败降级：自动模式 (此处为了纯净体验，暂不开启自动，保持黑屏等待或手动刷新)
     }
 }
 
@@ -306,34 +290,36 @@ async function detect(model) {
             state.handY += (-1 * ((palm[1] / video.videoHeight) * 2 - 1) - state.handY) * 0.1;
 
             const thumb = landmarks[4];
+            const index = landmarks[8];
+            const pinky = landmarks[20];
+            const openDist = Math.sqrt(Math.pow(thumb[0] - pinky[0], 2) + Math.pow(thumb[1] - pinky[1], 2));
+
+            // Yeah (V字) 手势检测
             const indexTip = landmarks[8], indexPip = landmarks[6];
             const middleTip = landmarks[12], middlePip = landmarks[10];
             const ringTip = landmarks[16], ringPip = landmarks[14];
-            const pinkyTip = landmarks[20], pinkyPip = landmarks[18];
-
-            // 1. Yeah/Peace 手势检测
             const isIndexUp = indexTip[1] < indexPip[1];
             const isMiddleUp = middleTip[1] < middlePip[1];
             const isRingDown = ringTip[1] > ringPip[1];
-            const isPinkyDown = pinkyTip[1] > pinkyPip[1];
 
-            // 2. 张开检测
-            const openDist = Math.sqrt(Math.pow(thumb[0] - pinkyTip[0], 2) + Math.pow(thumb[1] - pinkyTip[1], 2));
-
-            if (isIndexUp && isMiddleUp && isRingDown && isPinkyDown) {
-                // Yeah -> Gallery Mode
+            if (isIndexUp && isMiddleUp && isRingDown) {
+                // Yeah -> Gallery
                 if (state.viewMode !== 'gallery') {
                     state.viewMode = 'gallery';
                     state.galleryStartTime = Date.now();
+                    // 确保背景是树形态
+                    state.targetProgress = 1;
                 }
             } else if (openDist > 80) {
                 // Open -> Chaos
                 state.targetProgress = 0;
                 state.viewMode = 'tree';
+                state.photoIndex = -1;
             } else {
                 // Fist -> Tree
                 state.targetProgress = 1;
                 state.viewMode = 'tree';
+                // 如果之前是 Chaos，比耶之前需要先握拳成树
             }
         }
         requestAnimationFrame(() => detect(model));
@@ -342,7 +328,7 @@ async function detect(model) {
     }
 }
 
-// --- 9. 动画 ---
+// --- 9. 动画循环 ---
 const clock = new THREE.Clock();
 const dummyObj = new THREE.Object3D();
 
@@ -390,10 +376,10 @@ function animate() {
         mesh.instanceMatrix.needsUpdate = true;
     });
 
-    // 照片动画
+    // --- 照片动画 (修改：从树上飞出，不排队) ---
     let activeIndex = -1;
     if (state.viewMode === 'gallery') {
-        const galleryDuration = 3000;
+        const galleryDuration = 3000; // 3秒切换
         const elapsed = Date.now() - state.galleryStartTime;
         activeIndex = Math.floor(elapsed / galleryDuration) % PHOTO_COUNT;
     }
@@ -403,20 +389,25 @@ function animate() {
 
         if (state.viewMode === 'gallery') {
             if (i === activeIndex) {
+                // 激活：飞到屏幕中央，放大
                 targetPos = new THREE.Vector3(0, 2, 28);
                 targetQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0));
                 targetScale = 3.0; // 放大展示
             } else {
-                targetPos = item.galleryBasePos;
-                targetQuat = item.galleryQuaternion;
-                targetScale = 0.8;
+                // 未激活：保持在树上 (Tree Mode 逻辑)
+                targetPos = item.targetPos;
+                targetQuat = item.targetQuaternion;
+                targetScale = 1.0;
             }
         } else {
+            // 正常模式
             if (state.progress < 0.5) {
+                // Chaos
                 targetPos = item.chaosPos;
                 targetQuat = item.startQuaternion;
                 targetScale = 0.5;
             } else {
+                // Tree
                 targetPos = item.targetPos;
                 targetQuat = item.targetQuaternion;
                 targetScale = 1.0;
@@ -428,9 +419,11 @@ function animate() {
         item.mesh.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.08);
     });
 
+    // 相机移动
     const camX = state.handX * 10;
     const camY = 4 + state.handY * 5;
-    const camZ = state.viewMode === 'gallery' ? 38 : 35;
+    // 画廊模式时，相机稍微拉远一点，或者保持不动都可以，这里保持 35
+    const camZ = 35;
     
     camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 0.05);
     camera.lookAt(0, 2, 0);
@@ -445,6 +438,6 @@ window.addEventListener('resize', () => {
     composer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// 先启动动画
+// 先启动渲染，再加载 AI
 animate();
 initAI();
