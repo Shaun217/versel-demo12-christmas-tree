@@ -25,23 +25,32 @@
 <body>
     <div id="canvas-container"></div>
 
+    <input type="file" id="photo-upload" multiple accept="image/*" style="display: none;">
+
     <div class="ai-hud">
         <video id="video" playsinline muted></video>
         <canvas id="ai-debug"></canvas>
     </div>
 
     <div class="ui-layer">
-        <h1 class="title">THE GRAND TREE</h1>
+        <div class="header-group">
+            <h1 class="title">THE GRAND TREE</h1>
+            <button class="upload-btn" onclick="document.getElementById('photo-upload').click()">
+                <span class="icon">📷</span> UPLOAD MEMORIES
+            </button>
+        </div>
+
         <div class="status-bar">
             <span id="status-text">INITIALIZING LUXURY EXPERIENCE...</span>
             <div class="loading-line"></div>
         </div>
+
         <div class="controls-hint">
             <div class="hint-item">
-                <span class="icon">🖐</span> <span>OPEN HAND: <b>CHAOS</b></span>
+                <span class="icon">🖐</span> <span>OPEN: <b>CHAOS</b></span>
             </div>
             <div class="hint-item">
-                <span class="icon">✊</span> <span>CLOSED FIST: <b>FORM</b></span>
+                <span class="icon">✊</span> <span>CLOSED: <b>FORM</b></span>
             </div>
         </div>
     </div>

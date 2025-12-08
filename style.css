@@ -2,9 +2,9 @@ body {
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: #050505; /* 深邃黑 */
+    background-color: #050505;
     font-family: 'Cinzel', serif;
-    color: #D4AF37; /* 香槟金 */
+    color: #D4AF37;
 }
 
 #canvas-container {
@@ -16,7 +16,7 @@ body {
     z-index: 1;
 }
 
-/* UI 层 */
+/* UI 层布局 */
 .ui-layer {
     position: absolute;
     top: 0;
@@ -24,35 +24,50 @@ body {
     width: 100%;
     height: 100%;
     z-index: 10;
-    pointer-events: none; /* 让鼠标穿透到 3D 层 */
+    pointer-events: none;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     padding: 40px;
     box-sizing: border-box;
-    background: radial-gradient(circle, transparent 0%, #000000 120%);
+    background: radial-gradient(circle, transparent 50%, #000000 150%);
+}
+
+.header-group {
+    text-align: center;
+    pointer-events: auto; /* 允许点击按钮 */
 }
 
 .title {
     font-size: 3rem;
     letter-spacing: 10px;
-    text-shadow: 0 0 20px rgba(212, 175, 55, 0.4);
-    margin: 0;
-    text-align: center;
-    border-bottom: 1px solid rgba(212, 175, 55, 0.3);
-    padding-bottom: 20px;
+    text-shadow: 0 0 20px rgba(212, 175, 55, 0.6);
+    margin: 0 0 20px 0;
 }
 
-.status-bar {
-    text-align: center;
-}
-
-#status-text {
+/* 奢华上传按钮 */
+.upload-btn {
+    background: rgba(0, 0, 0, 0.6);
+    border: 1px solid #D4AF37;
+    color: #D4AF37;
+    font-family: 'Cinzel', serif;
+    padding: 10px 24px;
     font-size: 0.9rem;
     letter-spacing: 2px;
-    color: #fff;
-    opacity: 0.8;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-transform: uppercase;
+    backdrop-filter: blur(5px);
 }
+
+.upload-btn:hover {
+    background: #D4AF37;
+    color: #000;
+    box-shadow: 0 0 15px rgba(212, 175, 55, 0.6);
+}
+
+.status-bar { text-align: center; }
+#status-text { font-size: 0.9rem; letter-spacing: 2px; color: #fff; opacity: 0.8; }
 
 .controls-hint {
     display: flex;
@@ -63,12 +78,9 @@ body {
     font-size: 0.8rem;
     color: #888;
 }
+.hint-item b { color: #D4AF37; }
 
-.hint-item b {
-    color: #D4AF37;
-}
-
-/* AI 监控窗口 */
+/* AI HUD */
 .ai-hud {
     position: fixed;
     bottom: 20px;
@@ -82,13 +94,8 @@ body {
     opacity: 0.7;
     box-shadow: 0 0 15px rgba(212, 175, 55, 0.2);
 }
-
 #video, #ai-debug {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    transform: scaleX(-1); /* 镜像翻转 */
-    object-fit: cover;
+    top: 0; left: 0; width: 100%; height: 100%;
+    transform: scaleX(-1); object-fit: cover;
 }
