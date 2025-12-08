@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🎄 Grand Luxury Tree - Star Edition</title>
+    <title>🎄 Grand Luxury Tree - Gallery Edition</title>
     <link rel="stylesheet" href="style.css">
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -33,30 +33,28 @@
     </div>
 
     <div class="ui-layer">
-        
-        <div class="top-bar">
+        <div class="header-group">
             <h1 class="title">THE GRAND TREE</h1>
-            <div class="status-indicator">
-                <span id="status-text">INITIALIZING AI CORE...</span>
-            </div>
-        </div>
-
-        <div class="corner-actions">
             <button class="upload-btn" onclick="document.getElementById('photo-upload').click()">
                 <span class="icon">📷</span> UPLOAD MEMORIES
             </button>
-            <div id="upload-hint">(Auto-fill 12 slots)</div>
+            <p id="upload-hint" style="color: #888; font-size: 0.8rem; margin-top: 5px;">(Auto-fill 12 slots)</p>
         </div>
 
-        <div class="bottom-controls">
+        <div class="status-bar">
+            <span id="status-text">INITIALIZING AI...</span>
+            <div class="loading-line"></div>
+        </div>
+
+        <div class="controls-hint">
             <div class="hint-item">
                 <span class="icon">🖐</span> <span>OPEN: <b>CHAOS</b></span>
             </div>
             <div class="hint-item">
-                <span class="icon">✊</span> <span>CLOSED: <b>FORM</b></span>
+                <span class="icon">✊</span> <span>FIST: <b>TREE FORM</b></span>
             </div>
             <div class="hint-item">
-                <span class="icon">👌</span> <span>PINCH: <b>GALLERY</b></span>
+                <span class="icon">✌️</span> <span>PEACE/YEAH: <b>GALLERY</b></span>
             </div>
         </div>
     </div>
