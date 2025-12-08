@@ -17,18 +17,17 @@ scene.background = new THREE.Color(0x020202);
 scene.fog = new THREE.FogExp2(0x020202, 0.02);
 
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
-// 照片变小了，相机可以稍微拉近一点，或者保持 28 也可以，这里设为 30 比较适中
 camera.position.set(0, 2, 30); 
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // 限制像素比以提升性能
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 container.appendChild(renderer.domElement);
 
 // --- 2. 灯光 ---
-const ambientLight = new THREE.AmbientLight(0xffffff, 0.8); // 较高的环境光，确保白框显白
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
 scene.add(ambientLight);
 
 const spotLight = new THREE.SpotLight(0xD4AF37, 600);
@@ -159,24 +158,20 @@ const PHOTO_COUNT = 12;
 const photoGroup = new THREE.Group();
 const photoItems = []; 
 
-// 核心优化：使用固定小尺寸 Canvas (512x640) 进行压缩绘制
-// 无论上传多大的图，都会被压缩到这个尺寸，秒开不卡顿
 function createPolaroidTexture(image, indexLabel) {
     const cvs = document.createElement('canvas');
     cvs.width = 512; 
     cvs.height = 640; 
     const ctx = cvs.getContext('2d');
     
-    // 1. 纯白拍立得边框
     ctx.fillStyle = '#FFFFFF'; 
     ctx.fillRect(0, 0, 512, 640);
     
-    // 2. 绘制图片 (Cover 模式)
     if (image) {
         const aspect = image.width / image.height;
         let sx = 0, sy = 0, sw = image.width, sh = image.height;
-        const targetW = 448; // 左右各留 32px
-        const targetH = 448; // 正方形
+        const targetW = 448;
+        const targetH = 448;
         const targetAspect = targetW / targetH;
 
         if (aspect > targetAspect) {
@@ -186,15 +181,12 @@ function createPolaroidTexture(image, indexLabel) {
             sh = image.width / targetAspect;
             sy = (image.height - sh) / 2;
         }
-        // 绘制到 Canvas 上 (上边距 32px)
         ctx.drawImage(image, sx, sy, sw, sh, 32, 32, targetW, targetH);
     } else {
-        // 占位符灰色块
         ctx.fillStyle = '#e5e5e5';
         ctx.fillRect(32, 32, 448, 448);
     }
     
-    // 3. 底部文字
     ctx.fillStyle = '#222';
     ctx.font = 'bold 30px serif';
     ctx.textAlign = 'center';
@@ -202,62 +194,82 @@ function createPolaroidTexture(image, indexLabel) {
 
     const tex = new THREE.CanvasTexture(cvs);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.LinearFilter; // 优化缩放效果
+    tex.minFilter = THREE.LinearFilter;
     return tex;
 }
 
-// ⚠️ 尺寸设定：2.0 x 2.4 (1.5 x 1.8 的等比放大)
 const photoGeo = new THREE.PlaneGeometry(2.0, 2.4);
 
 for (let i = 0; i < PHOTO_COUNT; i++) {
     const mat = new THREE.MeshStandardMaterial({ 
         map: createPolaroidTexture(null, i),
         side: THREE.DoubleSide,
-        roughness: 0.8,      // 粗糙，像纸张
+        roughness: 0.8,
         metalness: 0.0,
-        emissive: 0x111111,  // 微微自发光，暗处也能看见
+        emissive: 0x111111,
     });
     const mesh = new THREE.Mesh(photoGeo, mat);
     
     const chaos = getSpherePoint(30);
-    const target = getConePoint(-8, 10, 11); // 半径稍微往外扩一点
+
+    // 树上坐标 (中下部，-9 到 -1)
+    const targetY = Math.random() * 8 - 9; 
+    const coneFactor = (12 - targetY) / 24; 
+    const rAtHeight = 11 * coneFactor;
+    const r = rAtHeight + 1.5; 
+
+    // 角度限制：前半圆 (0 ~ PI)
+    const angle = Math.random() * Math.PI;
+
+    const target = new THREE.Vector3(
+        r * Math.cos(angle),
+        targetY,
+        r * Math.sin(angle)
+    );
+
+    // 旋转计算：背对树干
+    const randomRot = new THREE.Euler(Math.random()*0.5, Math.random()*Math.PI, 0);
+    const startQuaternion = new THREE.Quaternion().setFromEuler(randomRot);
+
+    const dummyObj = new THREE.Object3D();
+    dummyObj.position.copy(target);
+    dummyObj.lookAt(0, target.y, 0); 
+    dummyObj.rotateY(Math.PI); // 背对树干
+    const targetQuaternion = dummyObj.quaternion.clone();
 
     photoItems.push({
-        mesh: mesh, chaosPos: chaos, targetPos: target,
-        randomRot: new THREE.Euler(Math.random()*0.5, Math.random()*Math.PI, 0)
+        mesh: mesh, 
+        chaosPos: chaos, 
+        targetPos: target,
+        startQuaternion: startQuaternion, 
+        targetQuaternion: targetQuaternion
     });
     photoGroup.add(mesh);
 }
 scene.add(photoGroup);
 
-// 文件上传监听
+// 上传监听 (恢复)
 const fileInput = document.getElementById('photo-upload');
 fileInput.addEventListener('change', (e) => {
     const files = Array.from(e.target.files);
     if (files.length === 0) return;
-
     const statusHint = document.getElementById('upload-hint');
     statusHint.innerText = "Processing...";
-
+    
+    // 循环填充逻辑
     for (let i = 0; i < PHOTO_COUNT; i++) {
         const file = files[i % files.length];
         const reader = new FileReader();
-        
         reader.onload = (event) => {
             const img = new Image();
             img.src = event.target.result;
-            // 图片加载完成后再生成纹理，避免阻塞
             img.onload = () => {
                 const tex = createPolaroidTexture(img, i);
-                
                 if (photoItems[i]) {
                     const oldMap = photoItems[i].mesh.material.map;
                     photoItems[i].mesh.material.map = tex;
-                    
-                    // 上传后稍微提亮一点自发光
                     photoItems[i].mesh.material.emissive = new THREE.Color(0x333333);
                     photoItems[i].mesh.material.needsUpdate = true;
-                    
                     if (oldMap) oldMap.dispose();
                 }
             };
@@ -271,7 +283,6 @@ fileInput.addEventListener('change', (e) => {
 const renderScene = new RenderPass(scene, camera);
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
 
-// 辉光参数：避免照片过曝
 bloomPass.threshold = 0.9; 
 bloomPass.strength = 0.6;
 bloomPass.radius = 0.5;
@@ -352,19 +363,19 @@ function animate() {
     });
 
     photoItems.forEach(item => {
+        // 1. 位置插值
         item.mesh.position.lerpVectors(item.chaosPos, item.targetPos, state.progress);
-        if (state.progress > 0.8) item.mesh.lookAt(0, item.mesh.position.y, 0);
-        else {
-            item.mesh.rotation.x = item.randomRot.x + time * 0.1;
-            item.mesh.rotation.y = item.randomRot.y + time * 0.1;
-        }
+        
+        // 2. 旋转插值 (混沌 -> 贴合树干)
+        item.mesh.quaternion.slerpQuaternions(item.startQuaternion, item.targetQuaternion, state.progress);
+
         const scale = 1.0 + state.progress * 0.2;
         item.mesh.scale.setScalar(scale);
     });
 
     const camX = state.handX * 12;
     const camY = 4 + state.handY * 6;
-    camera.position.lerp(new THREE.Vector3(camX, camY, 35), 0.05); // 相机距离适配
+    camera.position.lerp(new THREE.Vector3(camX, camY, 35), 0.05);
     camera.lookAt(0, 2, 0);
 
     composer.render();
