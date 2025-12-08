@@ -228,7 +228,7 @@ for (let i = 0; i < PHOTO_COUNT; i++) {
     const mesh = new THREE.Mesh(photoGeo, mat);
 
     const chaos = getSpherePoint(40);
-    const targetY = Math.random() * 6 - 8;
+    const targetY = Math.random() * 9 - 3;
     const coneFactor = (12 - targetY) / 24;
     const r = 10 * coneFactor + 2.0;
     const angle = Math.PI / 2 + (Math.random() - 0.5) * Math.PI;
