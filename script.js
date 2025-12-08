@@ -3,21 +3,33 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
+// ==========================================
+// 🛠️ 配置区域
+// ==========================================
+const IMAGE_FILES = [
+    '1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg'
+];
+// ==========================================
+
 const state = {
     progress: 0,
     targetProgress: 0, 
     handX: 0,
-    handY: 0
+    handY: 0,
+    viewMode: 'tree',
+    photoIndex: -1,
+    isPinching: false,
+    lastPinchTime: 0
 };
 
-// --- 1. 场景初始化 ---
+// --- 1. 场景 ---
 const container = document.getElementById('canvas-container');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020202);
 scene.fog = new THREE.FogExp2(0x020202, 0.02);
 
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(0, 2, 30); 
+camera.position.set(0, 2, 32); 
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -68,7 +80,7 @@ for (let i = 0; i < PARTICLE_COUNT; i++) {
     const chaos = getSpherePoint(40);
     chaosPositions.push(chaos.x, chaos.y, chaos.z);
 
-    const target = getConePoint(-12, 12, 10);
+    const target = getConePoint(-12, 11, 10); // 树顶高度设为 11
     targetPositions.push(target.x, target.y, target.z);
 
     sizes.push(Math.random());
@@ -124,7 +136,24 @@ const foliageMat = new THREE.ShaderMaterial({
 });
 scene.add(new THREE.Points(foliageGeo, foliageMat));
 
-// --- 4. 装饰物 ---
+// --- 4. 树顶红星 (Topper Star) ---
+// 使用八面体模拟星星/钻石
+const starGeo = new THREE.OctahedronGeometry(1.2, 0); 
+const starMat = new THREE.MeshStandardMaterial({
+    color: 0xff0000,       // 纯红
+    emissive: 0xff0000,    // 自发光红
+    emissiveIntensity: 3,  // 强度高，配合 Bloom 会非常亮
+    roughness: 0.1,
+    metalness: 0.8
+});
+const starMesh = new THREE.Mesh(starGeo, starMat);
+// 目标：树顶 (y=11.5)
+const starTargetPos = new THREE.Vector3(0, 11.5, 0);
+// 混沌：高空随机
+const starChaosPos = new THREE.Vector3(0, 30, 0);
+scene.add(starMesh);
+
+// --- 5. 装饰物 ---
 const ornamentMeshes = [];
 function createOrnaments(count, geometry, material, scaleBase) {
     const mesh = new THREE.InstancedMesh(geometry, material, count);
@@ -153,15 +182,14 @@ createOrnaments(50, new THREE.SphereGeometry(0.6, 16, 16), new THREE.MeshStandar
     color: 0xffffff, roughness: 0.1, metalness: 0.1, emissive: 0x333333 
 }), 0.6);
 
-// --- 5. 拍立得照片系统 ---
+// --- 6. 拍立得照片 ---
 const PHOTO_COUNT = 12;
 const photoGroup = new THREE.Group();
 const photoItems = []; 
 
 function createPolaroidTexture(image, indexLabel) {
     const cvs = document.createElement('canvas');
-    cvs.width = 512; 
-    cvs.height = 640; 
+    cvs.width = 512; cvs.height = 640; 
     const ctx = cvs.getContext('2d');
     
     ctx.fillStyle = '#FFFFFF'; 
@@ -173,7 +201,6 @@ function createPolaroidTexture(image, indexLabel) {
         const targetW = 448;
         const targetH = 448;
         const targetAspect = targetW / targetH;
-
         if (aspect > targetAspect) {
             sw = image.height * targetAspect;
             sx = (image.width - sw) / 2;
@@ -186,12 +213,10 @@ function createPolaroidTexture(image, indexLabel) {
         ctx.fillStyle = '#e5e5e5';
         ctx.fillRect(32, 32, 448, 448);
     }
-    
     ctx.fillStyle = '#222';
     ctx.font = 'bold 30px serif';
     ctx.textAlign = 'center';
     ctx.fillText(image ? 'Memories' : `Upload ${indexLabel+1}`, 256, 580);
-
     const tex = new THREE.CanvasTexture(cvs);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.minFilter = THREE.LinearFilter;
@@ -211,52 +236,47 @@ for (let i = 0; i < PHOTO_COUNT; i++) {
     const mesh = new THREE.Mesh(photoGeo, mat);
     
     const chaos = getSpherePoint(30);
-
-    // 树上坐标 (中下部，-9 到 -1)
     const targetY = Math.random() * 8 - 9; 
     const coneFactor = (12 - targetY) / 24; 
-    const rAtHeight = 11 * coneFactor;
-    const r = rAtHeight + 1.5; 
-
-    // 角度限制：前半圆 (0 ~ PI)
+    const r = 11 * coneFactor + 1.5; 
     const angle = Math.random() * Math.PI;
-
     const target = new THREE.Vector3(
         r * Math.cos(angle),
         targetY,
         r * Math.sin(angle)
     );
 
-    // 旋转计算：背对树干
     const randomRot = new THREE.Euler(Math.random()*0.5, Math.random()*Math.PI, 0);
     const startQuaternion = new THREE.Quaternion().setFromEuler(randomRot);
 
     const dummyObj = new THREE.Object3D();
     dummyObj.position.copy(target);
     dummyObj.lookAt(0, target.y, 0); 
-    dummyObj.rotateY(Math.PI); // 背对树干
+    dummyObj.rotateY(Math.PI); 
     const targetQuaternion = dummyObj.quaternion.clone();
+
+    const galleryPos = new THREE.Vector3(0, 2, 24); 
+    const galleryRot = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0));
 
     photoItems.push({
         mesh: mesh, 
         chaosPos: chaos, 
         targetPos: target,
+        galleryPos: galleryPos,
         startQuaternion: startQuaternion, 
-        targetQuaternion: targetQuaternion
+        targetQuaternion: targetQuaternion,
+        galleryQuaternion: galleryRot
     });
     photoGroup.add(mesh);
 }
 scene.add(photoGroup);
 
-// 上传监听 (恢复)
 const fileInput = document.getElementById('photo-upload');
 fileInput.addEventListener('change', (e) => {
     const files = Array.from(e.target.files);
     if (files.length === 0) return;
     const statusHint = document.getElementById('upload-hint');
     statusHint.innerText = "Processing...";
-    
-    // 循环填充逻辑
     for (let i = 0; i < PHOTO_COUNT; i++) {
         const file = files[i % files.length];
         const reader = new FileReader();
@@ -279,19 +299,17 @@ fileInput.addEventListener('change', (e) => {
     statusHint.innerText = "Done!";
 });
 
-// --- 6. 后期处理 ---
+// --- 7. 后期处理 ---
 const renderScene = new RenderPass(scene, camera);
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
-
 bloomPass.threshold = 0.9; 
 bloomPass.strength = 0.6;
 bloomPass.radius = 0.5;
-
 const composer = new EffectComposer(renderer);
 composer.addPass(renderScene);
 composer.addPass(bloomPass);
 
-// --- 7. AI 逻辑 ---
+// --- 8. AI 逻辑 ---
 const video = document.getElementById('video');
 const statusText = document.getElementById('status-text');
 
@@ -324,10 +342,36 @@ async function detect(model) {
             const palm = landmarks[9];
             state.handX += (-1 * ((palm[0] / video.videoWidth) * 2 - 1) - state.handX) * 0.1;
             state.handY += (-1 * ((palm[1] / video.videoHeight) * 2 - 1) - state.handY) * 0.1;
+
             const thumb = landmarks[4];
+            const index = landmarks[8];
             const pinky = landmarks[20];
-            const dist = Math.sqrt(Math.pow(thumb[0] - pinky[0], 2) + Math.pow(thumb[1] - pinky[1], 2));
-            state.targetProgress = dist > 60 ? 0 : 1;
+            const openDist = Math.sqrt(Math.pow(thumb[0] - pinky[0], 2) + Math.pow(thumb[1] - pinky[1], 2));
+            
+            if (openDist > 80) {
+                state.targetProgress = 0;
+                state.viewMode = 'tree';
+                state.photoIndex = -1;
+            } else {
+                state.targetProgress = 1;
+            }
+
+            const pinchDist = Math.sqrt(Math.pow(thumb[0] - index[0], 2) + Math.pow(thumb[1] - index[1], 2));
+            const now = Date.now();
+            if (pinchDist < 30) {
+                if (!state.isPinching && (now - state.lastPinchTime > 500)) {
+                    state.isPinching = true;
+                    state.lastPinchTime = now;
+                    if (state.viewMode === 'tree') {
+                        state.viewMode = 'gallery';
+                        state.photoIndex = 0;
+                    } else {
+                        state.photoIndex = (state.photoIndex + 1) % PHOTO_COUNT;
+                    }
+                }
+            } else {
+                state.isPinching = false;
+            }
         }
         requestAnimationFrame(() => detect(model));
     } else {
@@ -335,7 +379,7 @@ async function detect(model) {
     }
 }
 
-// --- 8. 动画 ---
+// --- 9. 动画 ---
 const clock = new THREE.Clock();
 const dummyObj = new THREE.Object3D();
 
@@ -346,6 +390,11 @@ function animate() {
 
     foliageMat.uniforms.uTime.value = time;
     foliageMat.uniforms.uProgress.value = state.progress;
+
+    // 红星动画 (Lerp + Rotation)
+    starMesh.position.lerpVectors(starChaosPos, starTargetPos, state.progress);
+    starMesh.rotation.y = time * 0.5; // 自转
+    starMesh.scale.setScalar(0.5 + 0.5 * state.progress); // 从小变大
 
     ornamentMeshes.forEach(group => {
         const { mesh, data } = group;
@@ -362,20 +411,33 @@ function animate() {
         mesh.instanceMatrix.needsUpdate = true;
     });
 
-    photoItems.forEach(item => {
-        // 1. 位置插值
-        item.mesh.position.lerpVectors(item.chaosPos, item.targetPos, state.progress);
-        
-        // 2. 旋转插值 (混沌 -> 贴合树干)
-        item.mesh.quaternion.slerpQuaternions(item.startQuaternion, item.targetQuaternion, state.progress);
-
-        const scale = 1.0 + state.progress * 0.2;
-        item.mesh.scale.setScalar(scale);
+    photoItems.forEach((item, i) => {
+        let targetPos, targetQuat, targetScale;
+        if (state.viewMode === 'gallery' && i === state.photoIndex) {
+            targetPos = item.galleryPos;
+            targetQuat = item.galleryQuaternion;
+            targetScale = 2.0;
+        } else {
+            if (state.progress < 0.5) {
+                targetPos = item.chaosPos;
+                targetQuat = item.startQuaternion;
+                targetScale = 0.5;
+            } else {
+                targetPos = item.targetPos;
+                targetQuat = item.targetQuaternion;
+                targetScale = 1.0;
+            }
+        }
+        item.mesh.position.lerp(targetPos, 0.1);
+        item.mesh.quaternion.slerp(targetQuat, 0.1);
+        item.mesh.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.1);
     });
 
     const camX = state.handX * 12;
     const camY = 4 + state.handY * 6;
-    camera.position.lerp(new THREE.Vector3(camX, camY, 35), 0.05);
+    const camZ = state.viewMode === 'gallery' ? 30 : 35;
+    
+    camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 0.05);
     camera.lookAt(0, 2, 0);
 
     composer.render();
