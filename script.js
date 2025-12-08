@@ -8,11 +8,13 @@ const state = {
     targetProgress: 0, 
     handX: 0,
     handY: 0,
-    viewMode: 'tree',  // 'tree' 或 'gallery'
-    galleryStartTime: 0
+    viewMode: 'tree',
+    photoIndex: -1,
+    isPinching: false,
+    lastPinchTime: 0
 };
 
-// --- 1. 场景初始化 ---
+// --- 1. 场景 ---
 const container = document.getElementById('canvas-container');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020202);
@@ -25,30 +27,39 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "h
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 1.2; // 提高曝光，让整体更亮
 container.appendChild(renderer.domElement);
 
-// --- 2. 灯光 ---
-const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+// --- 2. 灯光 (大幅增强) ---
+const ambientLight = new THREE.AmbientLight(0xffffff, 1.2); // 环境光调亮，防止死角变黑
 scene.add(ambientLight);
 
-const spotLight = new THREE.SpotLight(0xD4AF37, 800);
+const spotLight = new THREE.SpotLight(0xffd700, 1500); // 纯金光色，强度加倍
 spotLight.position.set(20, 40, 20);
 spotLight.angle = 0.6;
 spotLight.penumbra = 0.5;
 spotLight.castShadow = true;
 scene.add(spotLight);
 
-// --- 3. 3D 粒子系统 (InstancedMesh) ---
+// 底部补光，照亮树底
+const pointLight = new THREE.PointLight(0xffaa00, 300, 50);
+pointLight.position.set(0, -10, 10);
+scene.add(pointLight);
+
+// --- 3. 3D 粒子系统 (材质修复) ---
 const PARTICLE_COUNT = 4000; 
-const particleGeo = new THREE.TetrahedronGeometry(0.15, 0); 
-const particleMat = new THREE.MeshStandardMaterial({
-    color: 0xD4AF37, 
-    roughness: 0.1,  
-    metalness: 1.0,  
-    emissive: 0x221100,
-    emissiveIntensity: 0.2
+const particleGeo = new THREE.TetrahedronGeometry(0.12, 0); // 稍微调小一点，更精致
+
+// 核心修改：使用 Phong 材质 + 高强度自发光
+const particleMat = new THREE.MeshPhongMaterial({
+    color: 0xffd700,      // 基础色：黄金
+    emissive: 0xffaa00,   // 自发光：橙金 (关键！让它在暗处也发光)
+    emissiveIntensity: 0.8, // 发光强度
+    specular: 0xffffff,   // 高光：白光
+    shininess: 100,       // 高光泽度
+    flatShading: true     // 平面着色，让晶体棱角分明，闪烁感更强
 });
+
 const particles = new THREE.InstancedMesh(particleGeo, particleMat, PARTICLE_COUNT);
 scene.add(particles);
 
@@ -109,18 +120,23 @@ function createOrnaments(count, geometry, material, scaleBase) {
     ornamentMeshes.push({ mesh, data: instanceData });
 }
 
-createOrnaments(40, new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshStandardMaterial({ 
-    color: 0xaa0000, roughness: 0.3, metalness: 0.4 
+// 礼物盒：红色高光
+createOrnaments(40, new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.MeshPhongMaterial({ 
+    color: 0xff0000, emissive: 0x330000, specular: 0xffffff, shininess: 50 
 }), 0.8);
-createOrnaments(50, new THREE.SphereGeometry(0.5, 16, 16), new THREE.MeshStandardMaterial({ 
-    color: 0xffffff, roughness: 0.1, metalness: 0.1, emissive: 0x333333 
+// 彩球：银白高光
+createOrnaments(50, new THREE.SphereGeometry(0.5, 16, 16), new THREE.MeshPhongMaterial({ 
+    color: 0xffffff, emissive: 0x444444, specular: 0xffffff, shininess: 100 
 }), 0.6);
 
 // --- 5. 树顶红星 ---
 const starGeo = new THREE.OctahedronGeometry(1.2, 0); 
 const starMat = new THREE.MeshStandardMaterial({
-    color: 0xff0000, emissive: 0xff0000, emissiveIntensity: 2,
-    roughness: 0.1, metalness: 0.8
+    color: 0xff0000,
+    emissive: 0xff0000,
+    emissiveIntensity: 2, // 保持高亮
+    roughness: 0.1,
+    metalness: 0.8
 });
 const starMesh = new THREE.Mesh(starGeo, starMat);
 const starTargetPos = new THREE.Vector3(0, 12.5, 0);
@@ -176,32 +192,29 @@ for (let i = 0; i < PHOTO_COUNT; i++) {
         side: THREE.DoubleSide,
         roughness: 0.8,
         metalness: 0.0,
-        emissive: 0x111111,
+        emissive: 0x222222, // 确保照片在暗处也可见
     });
     const mesh = new THREE.Mesh(photoGeo, mat);
     
     const chaos = getSpherePoint(40);
 
-    // 树上位置 (中下部，背对树干)
+    // 树上位置 (中下部，-8 到 -2)
     const targetY = Math.random() * 6 - 8; 
     const coneFactor = (12 - targetY) / 24; 
-    const rAtHeight = 10 * coneFactor;
-    const r = rAtHeight + 2.0; 
+    const r = 10 * coneFactor + 2.0; 
     const angle = Math.PI / 2 + (Math.random() - 0.5) * Math.PI; // 前半圆
     const target = new THREE.Vector3(r * Math.cos(angle), targetY, r * Math.sin(angle));
 
-    // 旋转：树上时背对中心
     const dummyObj = new THREE.Object3D();
     dummyObj.position.copy(target);
     dummyObj.lookAt(0, target.y, 0); 
     dummyObj.rotateY(Math.PI); 
     const targetQuaternion = dummyObj.quaternion.clone();
 
-    // 混沌时随机旋转
     const randomRot = new THREE.Euler(Math.random(), Math.random(), Math.random());
     const startQuaternion = new THREE.Quaternion().setFromEuler(randomRot);
 
-    // 画廊模式排队位置 (一字排开在底部)
+    // 画廊模式排队位置
     const spacing = 2.5;
     const rowX = (i - PHOTO_COUNT/2) * spacing + 1.25;
     const galleryBasePos = new THREE.Vector3(rowX, -6, 20);
@@ -237,7 +250,7 @@ fileInput.addEventListener('change', (e) => {
                 if (photoItems[i]) {
                     const oldMap = photoItems[i].mesh.material.map;
                     photoItems[i].mesh.material.map = tex;
-                    photoItems[i].mesh.material.emissive = new THREE.Color(0x333333);
+                    photoItems[i].mesh.material.emissive = new THREE.Color(0x444444); // 上传后更亮
                     photoItems[i].mesh.material.needsUpdate = true;
                     if (oldMap) oldMap.dispose();
                 }
@@ -267,22 +280,18 @@ async function initAI() {
         await tf.ready();
         const model = await handpose.load();
         statusText.innerText = "ACCESS CAMERA...";
-        
         const stream = await navigator.mediaDevices.getUserMedia({
             video: { width: 320, height: 240, facingMode: "user" }
         });
         video.srcObject = stream;
-        
         video.onloadedmetadata = () => {
             video.play();
             statusText.innerText = "GESTURE CONTROL ACTIVE";
             detect(model);
         };
     } catch (e) {
-        statusText.innerText = "AI FAILED (Permission/Network)";
-        console.error(e);
-        // 如果失败，不做任何操作，保持黑屏等待 (按用户要求)
-        // 也可以选择在这里加上简单的降级动画
+        statusText.innerText = "AI FAILED (Check Permissions)";
+        setInterval(() => { state.targetProgress = state.targetProgress === 0 ? 1 : 0; }, 4000);
     }
 }
 
@@ -297,20 +306,22 @@ async function detect(model) {
             state.handY += (-1 * ((palm[1] / video.videoHeight) * 2 - 1) - state.handY) * 0.1;
 
             const thumb = landmarks[4];
-            const index = landmarks[8];
-            const pinky = landmarks[20];
-            const openDist = Math.sqrt(Math.pow(thumb[0] - pinky[0], 2) + Math.pow(thumb[1] - pinky[1], 2));
-
-            // 检测 Yeah (V字手势)
             const indexTip = landmarks[8], indexPip = landmarks[6];
             const middleTip = landmarks[12], middlePip = landmarks[10];
             const ringTip = landmarks[16], ringPip = landmarks[14];
+            const pinkyTip = landmarks[20], pinkyPip = landmarks[18];
+
+            // 1. Yeah/Peace 手势检测
             const isIndexUp = indexTip[1] < indexPip[1];
             const isMiddleUp = middleTip[1] < middlePip[1];
             const isRingDown = ringTip[1] > ringPip[1];
+            const isPinkyDown = pinkyTip[1] > pinkyPip[1];
 
-            if (isIndexUp && isMiddleUp && isRingDown) {
-                // Yeah -> Gallery
+            // 2. 张开检测
+            const openDist = Math.sqrt(Math.pow(thumb[0] - pinkyTip[0], 2) + Math.pow(thumb[1] - pinkyTip[1], 2));
+
+            if (isIndexUp && isMiddleUp && isRingDown && isPinkyDown) {
+                // Yeah -> Gallery Mode
                 if (state.viewMode !== 'gallery') {
                     state.viewMode = 'gallery';
                     state.galleryStartTime = Date.now();
@@ -331,47 +342,39 @@ async function detect(model) {
     }
 }
 
-// --- 9. 动画循环 ---
+// --- 9. 动画 ---
 const clock = new THREE.Clock();
 const dummyObj = new THREE.Object3D();
 
 function animate() {
     requestAnimationFrame(animate);
     const time = clock.getElapsedTime();
-    
-    // 状态插值
     state.progress += (state.targetProgress - state.progress) * 0.05;
 
     // 3D 粒子更新
     for (let i = 0; i < PARTICLE_COUNT; i++) {
         const d = particleData[i];
-        // 位置插值
         dummyObj.position.lerpVectors(d.chaosPos, d.targetPos, state.progress);
         
-        // 混沌状态漂浮
         if (state.progress < 0.5) {
             dummyObj.position.y += Math.sin(time + d.chaosPos.x) * 0.05;
         }
-
-        // 自转
         dummyObj.rotation.x += d.rotSpeed.x;
         dummyObj.rotation.y += d.rotSpeed.y;
         
-        // 缩放
         const s = d.scale * (0.5 + 0.5 * state.progress);
         dummyObj.scale.setScalar(s);
-
         dummyObj.updateMatrix();
         particles.setMatrixAt(i, dummyObj.matrix);
     }
     particles.instanceMatrix.needsUpdate = true;
 
-    // 红星动画
+    // 红星
     starMesh.position.lerpVectors(starChaosPos, starTargetPos, state.progress);
     starMesh.rotation.y = time * 0.5;
     starMesh.scale.setScalar(0.5 + 0.5 * state.progress);
 
-    // 装饰物更新
+    // 装饰物
     ornamentMeshes.forEach(group => {
         const { mesh, data } = group;
         data.forEach((item, i) => {
@@ -387,10 +390,10 @@ function animate() {
         mesh.instanceMatrix.needsUpdate = true;
     });
 
-    // 照片动画 (Gallery Mode)
+    // 照片动画
     let activeIndex = -1;
     if (state.viewMode === 'gallery') {
-        const galleryDuration = 3000; // 3秒切换
+        const galleryDuration = 3000;
         const elapsed = Date.now() - state.galleryStartTime;
         activeIndex = Math.floor(elapsed / galleryDuration) % PHOTO_COUNT;
     }
@@ -400,18 +403,15 @@ function animate() {
 
         if (state.viewMode === 'gallery') {
             if (i === activeIndex) {
-                // 激活：飞到屏幕中央，放大
                 targetPos = new THREE.Vector3(0, 2, 28);
                 targetQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0));
-                targetScale = 3.0;
+                targetScale = 3.0; // 放大展示
             } else {
-                // 其他：排队
                 targetPos = item.galleryBasePos;
                 targetQuat = item.galleryQuaternion;
                 targetScale = 0.8;
             }
         } else {
-            // 树/混沌模式
             if (state.progress < 0.5) {
                 targetPos = item.chaosPos;
                 targetQuat = item.startQuaternion;
@@ -445,6 +445,6 @@ window.addEventListener('resize', () => {
     composer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// 关键修复：先启动动画，避免黑屏
+// 先启动动画
 animate();
 initAI();
