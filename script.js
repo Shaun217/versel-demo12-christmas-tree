@@ -455,8 +455,8 @@ function animate() {
     });
 
     // 相机移动
-    const camX = state.handX * 10;
-    const camY = 4 + state.handY * 5;
+    const camX = state.handX * 30;
+    const camY = 4 + state.handY * 20;
     const camZ = 35;
 
     camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 0.05);
